@@ -28,7 +28,7 @@
   "dependencies": {
     "@sigstore/protobuf-specs": "^0.4.1",
     "@sigstore/bundle": "^3.1.0",
-    "@sigstore/core": "^2.0.1-backpatch-00001"
+    "@sigstore/core": "^2.0.1-backpatch-00002"
   },
   "engines": {
     "node": "^18.17.0 || >=20.5.0"
