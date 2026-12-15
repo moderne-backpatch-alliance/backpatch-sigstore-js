@@ -1,6 +1,6 @@
 {
   "name": "@sigstore/core",
-  "version": "2.0.1-backpatch-00001",
+  "version": "2.0.1-backpatch-00002",
   "description": "Base library for Sigstore",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
