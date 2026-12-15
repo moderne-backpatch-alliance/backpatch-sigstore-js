@@ -1,6 +1,6 @@
 {
   "name": "@sigstore/verify",
-  "version": "2.1.2-backpatch-00002",
+  "version": "2.1.2-backpatch-00003",
   "description": "Verification of Sigstore signatures",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
