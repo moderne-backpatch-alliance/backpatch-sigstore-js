@@ -1,0 +1,21 @@
+schema: osera-patch-evidence/0.1.0
+producer: moderne
+release: 2.1.2-backpatch-00001
+baseline: v2.1.1+backpatch.baseline
+fixes:
+  - cve: CVE-2026-48815
+    upstream_fix_url: https://github.com/sigstore/sigstore-js/commit/7845532f9d17f6f765363dbee82b01bd159fb52b
+    advisory_url: https://nvd.nist.gov/vuln/detail/CVE-2026-48815
+    patch_commit_url: https://github.com/moderne-backpatch-alliance/backpatch-sigstore-js/compare/259bcb46b0dd~1...0d1310e8935d
+    basis: adapted
+    artifacts:
+      - "@sigstore/verify"
+    note: "New in this release; upstream's fix in 3.1.1 (7845532), adapted to 2.1.1: its @sigstore/verify part, with import lines fitted to 2.1.1. The verifier keeps the signer's certificate extensions and refuses a signer that lacks one the policy names. The option that fills the policy is in sigstore. A value for one of Fulcio's string extensions may be given as plain text, upstream's later repair (d939a7e). The range of @sigstore/core is raised to its backpatched release, with the fix for CVE-2026-48758, as upstream's 3.1.1 raised its own."
+tests:
+  commit: 0d1310e8935d69aa944496b85f0ba7a171039625
+  command: npm ci --ignore-scripts at the baseline without the cli and oci workspaces, tsc --build, npm pack --ignore-scripts in packages/verify, then jest on packages/verify packages/client at the tested commit, each test recorded into the JUnit report
+  runtime: Node.js v22.16.0, TypeScript 5.8.3, jest 29.7.0, macOS 27.2 arm64
+  report: verify-2.1.2-backpatch-00001-tests.zip
+  report_sha256: e76c086db14822a8faa459c7dc3d65b382a8fd0b581af43883e1f84704e1e4b5
+  result: pass
+  note: "upstream's jest suites of @sigstore/verify and of sigstore, which uses it at the tested commit: 157 tests, 157 passed, 0 failed, 0 skipped. The CVE tests (packages/verify/src/__tests__/policty.test.ts), with this release's production lines reverted at the tested commit: 16 tests, 7 passed, 9 failed, 0 skipped; with them: 16 tests, 16 passed, 0 failed, 0 skipped. Built with npm ci --ignore-scripts and tsc --build, npm pack in packages/verify in a directory named sigstore-js, 41 of npmjs's 48 files for 2.1.1 are identical; the rest are dist/index.d.ts, dist/key/index.js, dist/policy.d.ts, dist/policy.js, dist/shared.types.d.ts, dist/verifier.js, package.json. The archive's file-origins.yaml maps each packaged file to the commit, or names its inputs and build."
