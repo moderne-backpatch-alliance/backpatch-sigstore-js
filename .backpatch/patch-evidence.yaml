@@ -1,6 +1,6 @@
 schema: osera-patch-evidence/0.1.0
 producer: moderne
-release: 2.0.1-backpatch-00001
+release: 2.0.1-backpatch-00002
 baseline: v2.0.0+backpatch.baseline
 fixes:
   - cve: CVE-2026-48758
@@ -10,12 +10,20 @@ fixes:
     basis: backport
     artifacts:
       - "@sigstore/core"
-    note: "New in this release; upstream's fix in 3.2.1. The DSSE pre-authentication encoding takes the payload type's UTF-8 bytes, so a payload type changed after signing no longer passes as the signed one."
+    note: "Carried from 2.0.1-backpatch-00001; upstream's fix in 3.2.1. The DSSE pre-authentication encoding takes the payload type's UTF-8 bytes, so a payload type changed after signing no longer passes as the signed one."
+  - cve: GHSA-8fj9-f6hx-pqxx
+    upstream_fix_url: https://github.com/sigstore/sigstore-js/commit/207277dbbe790ef4de47b1709216c0e8b083f0d6
+    advisory_url: https://github.com/advisories/GHSA-8fj9-f6hx-pqxx
+    patch_commit_url: https://github.com/moderne-backpatch-alliance/backpatch-sigstore-js/commit/4566f8f17432
+    basis: adapted
+    artifacts:
+      - "@sigstore/core"
+    note: "New in this release; upstream's fix in 4.0.2, adapted to 2.0.0. Ed25519 public keys that are small-order, non-canonically encoded or off the curve are refused, when a key is created and when a signature is verified. The R part of an Ed25519 signature gets the same checks. `createPublicKey` now throws for such a key, and `verify` returns false. Keys and signatures made by a normal Ed25519 implementation, and EC and RSA keys, are not affected. Whether you were exposed depends on your Node.js release: some reject these keys themselves."
 tests:
-  commit: e2851f9bf9f613a0c2ae4927c7bc8f5a3d33a5ce
+  commit: 4566f8f17432ae2d2a40647ea82a8e78df0b1069
   command: npm ci --ignore-scripts at the baseline without the cli and oci workspaces, tsc --build, npm pack --ignore-scripts in packages/core, then jest on packages/core packages/bundle packages/sign packages/verify packages/client at the tested commit, each test recorded into the JUnit report
   runtime: Node.js v22.16.0, TypeScript 5.6.3, jest 29.7.0, macOS 27.2 arm64
-  report: core-2.0.1-backpatch-00001-tests.zip
-  report_sha256: b4639bb0cef94c78671913c52d9cb1547eec76bea53d781a9d99223c1b69a149
+  report: core-2.0.1-backpatch-00002-tests.zip
+  report_sha256: 6039f877e072953bf7110d6f9c57bda3b943c3e9d11f09e97adadca9ef41348d
   result: pass
-  note: "upstream's jest suites of @sigstore/core and of the workspace packages that use it (bundle, sign, verify, client) at the tested commit: 501 tests, 501 passed, 0 failed, 0 skipped. The CVE tests (packages/core/src/__tests__/dsse.test.ts), with this release's production lines reverted at the tested commit: 3 tests, 1 passed, 2 failed, 0 skipped; with them: 3 tests, 3 passed, 0 failed, 0 skipped. Built with npm ci --ignore-scripts and tsc --build, npm pack in packages/core in a directory named sigstore-js, 45 of npmjs's 47 files for 2.0.0 are identical; the rest are dist/dsse.js, package.json. The archive's file-origins.yaml maps each packaged file to the commit, or names its inputs and build."
+  note: "upstream's jest suites of @sigstore/core and of the workspace packages that use it (bundle, sign, verify, client) at the tested commit: 545 tests, 545 passed, 0 failed, 0 skipped. The CVE tests (packages/core/src/__tests__/crypto.test.ts packages/core/src/__tests__/x509/cert.test.ts), with this release's production lines reverted at the tested commit: 73 tests, 47 passed, 26 failed, 0 skipped; with them: 73 tests, 73 passed, 0 failed, 0 skipped. Built with npm ci --ignore-scripts and tsc --build, npm pack in packages/core in a directory named sigstore-js, 44 of npmjs's 47 files for 2.0.0 are identical; the rest are dist/crypto.js, dist/dsse.js, package.json. The archive's file-origins.yaml maps each packaged file to the commit, or names its inputs and build. Upstream's tests call its new file's functions directly. Here they go through `createPublicKey` and `verify`. Whether Node.js itself refuses these keys depends on its release; v22.16.0, used here, does not."
