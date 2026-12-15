@@ -25,8 +25,21 @@ export function verifyMerkleInclusion(
   entry: TLogEntryWithInclusionProof
 ): void {
   const inclusionProof = entry.inclusionProof;
-  const logIndex = BigInt(inclusionProof.logIndex);
-  const treeSize = BigInt(inclusionProof.treeSize);
+
+  // logIndex and treeSize are attacker-controlled; parse defensively so
+  // malformed input yields a VerificationError rather than an uncaught
+  // SyntaxError.
+  let logIndex: bigint;
+  let treeSize: bigint;
+  try {
+    logIndex = BigInt(inclusionProof.logIndex);
+    treeSize = BigInt(inclusionProof.treeSize);
+  } catch {
+    throw new VerificationError({
+      code: 'TLOG_INCLUSION_PROOF_ERROR',
+      message: 'invalid inclusion proof log index or tree size',
+    });
+  }
 
   if (logIndex < 0n || logIndex >= treeSize) {
     throw new VerificationError({

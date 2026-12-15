@@ -198,7 +198,19 @@ class LogCheckpoint {
     }
 
     const origin = lines[0];
-    const logSize = BigInt(lines[1]);
+
+    // logSize is attacker-controlled and parsed before any signature is
+    // verified, so guard against BigInt() throwing an uncaught SyntaxError on
+    // malformed input.
+    let logSize: bigint;
+    try {
+      logSize = BigInt(lines[1]);
+    } catch {
+      throw new VerificationError({
+        code: 'TLOG_INCLUSION_PROOF_ERROR',
+        message: 'invalid checkpoint log size',
+      });
+    }
     const rootHash = Buffer.from(lines[2], 'base64');
     const rest = lines.slice(3);
 

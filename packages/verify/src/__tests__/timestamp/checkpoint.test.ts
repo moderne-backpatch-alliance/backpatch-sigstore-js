@@ -235,6 +235,25 @@ describe('verifyCheckpoint', () => {
     });
   });
 
+  describe('when the checkpoint has a non-numeric log size', () => {
+    const entryWithInvalidCheckpoint: TLogEntryWithInclusionProof = fromPartial(
+      {
+        inclusionProof: {
+          checkpoint: {
+            envelope:
+              'rekor.sigstore.dev\nnotanumber\nrxnoKyFZlJ7/R6bMh/d3lcqwKqAy5CL1LcNBJP17kgQ=\n\n— rekor.sigstore.dev wNI9ajBFAiEAu\n',
+          },
+        },
+      }
+    );
+
+    it('throws a VerificationError (not an uncaught SyntaxError)', () => {
+      expect(() =>
+        verifyCheckpoint(entryWithInvalidCheckpoint, tlogs)
+      ).toThrowWithCode(VerificationError, 'TLOG_INCLUSION_PROOF_ERROR');
+    });
+  });
+
   describe('when there is a valid checkpoint with no timestamp', () => {
     // Using a real checkpoint from Rekor staging instance (log index 22781754)
     // At the time this test was added, only the staging instance was generating
