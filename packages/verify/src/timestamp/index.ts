@@ -62,7 +62,11 @@ export function verifyTLogTimestamp(
 
   if (isTLogEntryWithInclusionProof(entry)) {
     verifyMerkleInclusion(entry);
-    verifyCheckpoint(entry, tlogAuthorities);
+    // Bind the claimed log ID to the authority that verifies the checkpoint.
+    const matchingAuthorities = tlogAuthorities.filter((tlog) =>
+      tlog.logID.equals(entry.logId.keyId)
+    );
+    verifyCheckpoint(entry, matchingAuthorities);
     inclusionVerified = true;
   }
 

@@ -149,6 +149,20 @@ export class Verifier {
   // Checks that the tlog entries are valid for the supplied content
   private verifyTLogs({ signature: content, tlogEntries }: SignedEntity): void {
     tlogEntries.forEach((entry) => verifyTLogBody(entry, content));
+
+    // Check for duplicate entries so that repeated copies of a single entry
+    // cannot be counted more than once toward the threshold. A proof does not
+    // authenticate the integrated time that tells their timestamps apart.
+    const entryIDs = tlogEntries.map((entry) => ({
+      logID: entry.logId.keyId,
+      body: entry.canonicalizedBody,
+    }));
+    if (containsDupes(entryIDs)) {
+      throw new VerificationError({
+        code: 'TIMESTAMP_ERROR',
+        message: 'duplicate tlog entry',
+      });
+    }
   }
 
   // Checks that the signature is valid for the supplied content

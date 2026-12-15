@@ -13,10 +13,11 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
-import { bundleFromJSON } from '@sigstore/bundle';
-import { crypto } from '@sigstore/core';
+import { bundleFromJSON, TransparencyLogEntry } from '@sigstore/bundle';
+import { crypto, json } from '@sigstore/core';
 import { PublicKeyDetails } from '@sigstore/protobuf-specs';
 import { fromPartial } from '@total-typescript/shoehorn';
+import { generateKeyPairSync, sign } from 'crypto';
 import { toSignedEntity } from '../bundle';
 import { PolicyError, VerificationError } from '../error';
 import { CertificateIdentity } from '../shared.types';
@@ -158,6 +159,180 @@ describe('Verifier', () => {
           'TIMESTAMP_ERROR'
         );
       });
+    });
+
+    describe('when counting authenticated tlog bodies', () => {
+      const ENTRY = bundles.V1.MESSAGE_SIGNATURE.WITH_SIGNING_CERT;
+
+      function createLog() {
+        const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+        const logID = crypto.digest(
+          'sha256',
+          publicKey.export({ type: 'spki', format: 'der' })
+        );
+        const authority = {
+          logID,
+          publicKey,
+          baseURL: 'https://test-log.example.com',
+          validFor: { start: new Date(0), end: new Date('2100-01-01') },
+        };
+        return { authority, privateKey };
+      }
+
+      // Entries with an inclusion proof only, each with its own integrated time
+      function createEntries(
+        log: ReturnType<typeof createLog>,
+        bodies: Buffer[]
+      ): TransparencyLogEntry[] {
+        const template =
+          bundleFromJSON(ENTRY).verificationMaterial.tlogEntries[0];
+        const leaves = bodies.map((body) =>
+          crypto.digest('sha256', Buffer.from([0]), body)
+        );
+        const root = crypto.digest('sha256', Buffer.from([1]), ...leaves);
+        const note = `test-log.example.com\n2\n${root.toString('base64')}\n`;
+        const signature = Buffer.concat([
+          log.authority.logID.subarray(0, 4),
+          sign(null, Buffer.from(note), log.privateKey),
+        ]);
+        const envelope = `${note}\n\u2014 test-log.example.com ${signature.toString('base64')}\n`;
+
+        return bodies.map((body, index) => ({
+          ...template,
+          logId: { keyId: log.authority.logID },
+          logIndex: String(index),
+          integratedTime: String(Number(template.integratedTime) + index),
+          canonicalizedBody: body,
+          inclusionPromise: undefined,
+          inclusionProof: {
+            logIndex: String(index),
+            treeSize: '2',
+            rootHash: root,
+            hashes: [leaves[1 - index]],
+            checkpoint: { envelope },
+          },
+        }));
+      }
+
+      function setup(tlogThreshold: number) {
+        const bundle = bundleFromJSON(ENTRY);
+        const logs = [createLog(), createLog()];
+        const material = {
+          ...trustMaterial,
+          tlogs: logs.map((log) => log.authority),
+        };
+        return {
+          logs,
+          body: bundle.verificationMaterial.tlogEntries[0].canonicalizedBody,
+          verify: (entries: TransparencyLogEntry[]) => {
+            bundle.verificationMaterial.tlogEntries = entries;
+            return new Verifier(material, { tlogThreshold }).verify(
+              toSignedEntity(bundle, bundles.ARTIFACT)
+            );
+          },
+        };
+      }
+
+      it.each([
+        ['logIndex', { logIndex: '547662' }, 'duplicate timestamp'],
+        [
+          'integratedTime',
+          { integratedTime: '1667957591' },
+          'duplicate tlog entry',
+        ],
+      ])(
+        'rejects a duplicate that differs only in its unauthenticated %s',
+        (_, change, message) => {
+          const { logs, body, verify } = setup(2);
+          const [entry] = createEntries(logs[0], [body, body]);
+
+          expect(() => verify([entry, { ...entry, ...change }])).toThrow(
+            message
+          );
+        }
+      );
+
+      it('accepts a single entry with different global and proof-local indices', () => {
+        const { logs, body, verify } = setup(1);
+        const [entry] = createEntries(logs[0], [body, body]);
+
+        expect(() =>
+          verify([{ ...entry, logIndex: '123456789' }])
+        ).not.toThrow();
+      });
+
+      it.each(['unknown', 'another trusted log', 'the same key hint'])(
+        'rejects a duplicate claiming to come from %s',
+        (log) => {
+          const { logs, body, verify } = setup(2);
+          const [entry] = createEntries(logs[0], [body, body]);
+          const sameKeyHint = Buffer.from(entry.logId.keyId);
+          sameKeyHint[4] ^= 0xff;
+          const keyId =
+            log === 'unknown'
+              ? Buffer.alloc(32)
+              : log === 'another trusted log'
+                ? logs[1].authority.logID
+                : sameKeyHint;
+
+          expect(() =>
+            verify([entry, { ...entry, logId: { keyId } }])
+          ).toThrowWithCode(VerificationError, 'TLOG_INCLUSION_PROOF_ERROR');
+        }
+      );
+
+      it('rejects identical bodies at different authenticated positions in the same log', () => {
+        const { logs, body, verify } = setup(2);
+
+        expect(() => verify(createEntries(logs[0], [body, body]))).toThrow(
+          'duplicate tlog entry'
+        );
+      });
+
+      it('counts identical bodies from different authenticated logs separately', () => {
+        const { logs, body, verify } = setup(2);
+
+        expect(() =>
+          verify(logs.map((log) => createEntries(log, [body, body])[0]))
+        ).not.toThrow();
+      });
+
+      it('counts different authenticated bodies in the same log separately', () => {
+        const { logs, body, verify } = setup(2);
+        const other = Buffer.concat([body, Buffer.from('\n')]);
+
+        expect(() =>
+          verify(createEntries(logs[0], [body, other]))
+        ).not.toThrow();
+      });
+
+      it.each(['promise-only', 'proof-and-promise'])(
+        'rejects identical bodies with %s inclusion at different indices',
+        (inclusion) => {
+          const { logs, body, verify } = setup(2);
+          const entries = createEntries(logs[0], [body, body]);
+          for (const entry of entries) {
+            const payload = {
+              body: body.toString('base64'),
+              integratedTime: Number(entry.integratedTime),
+              logIndex: Number(entry.logIndex),
+              logID: entry.logId.keyId.toString('hex'),
+            };
+            entry.inclusionPromise = {
+              signedEntryTimestamp: sign(
+                null,
+                Buffer.from(json.canonicalize(payload)),
+                logs[0].privateKey
+              ),
+            };
+            if (inclusion === 'promise-only') {
+              entry.inclusionProof = undefined;
+            }
+          }
+
+          expect(() => verify(entries)).toThrow('duplicate tlog entry');
+        }
+      );
     });
 
     describe('when the tlog timestamp threshold is not met', () => {
