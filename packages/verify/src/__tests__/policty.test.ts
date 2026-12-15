@@ -106,6 +106,42 @@ describe('verifyOIDs', () => {
     });
   });
 
+  it('matches a DER-encoded Fulcio v2 UTF8String', () => {
+    const oid = '1.3.6.1.4.1.57264.1.9';
+    const value = 'a'.repeat(128);
+    const encoded = Buffer.concat([
+      Buffer.from([0x0c, 0x81, 0x80]),
+      Buffer.from(value),
+    ]);
+    expect(() =>
+      verifyOIDs(
+        [makeOIDPair(oid, value)],
+        [{ oid: { id: oid.split('.').map(Number) }, value: encoded }]
+      )
+    ).not.toThrow();
+    expect(() =>
+      verifyOIDs(
+        [makeOIDPair(oid, 'other')],
+        [{ oid: { id: oid.split('.').map(Number) }, value: encoded }]
+      )
+    ).toThrowWithCode(PolicyError, 'UNTRUSTED_SIGNER_ERROR');
+  });
+
+  it('does not decode DER strings for unrelated OIDs', () => {
+    const oid = '1.2.3.4';
+    expect(() =>
+      verifyOIDs(
+        [makeOIDPair(oid, 'foo')],
+        [
+          {
+            oid: { id: oid.split('.').map(Number) },
+            value: Buffer.from('0c03666f6f', 'hex'),
+          },
+        ]
+      )
+    ).toThrowWithCode(PolicyError, 'UNTRUSTED_SIGNER_ERROR');
+  });
+
   describe('when the signer is missing the OID', () => {
     it('throws an error', () => {
       const policyOIDs = [makeOIDPair('1.3.6.1.4.1.57264.1.9', 'foo')];
