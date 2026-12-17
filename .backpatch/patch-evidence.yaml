@@ -1,6 +1,6 @@
 schema: osera-patch-evidence/0.1.0
 producer: moderne
-release: 2.1.2-backpatch-00004
+release: 2.1.2-backpatch-00005
 baseline: v2.1.1+backpatch.baseline
 fixes:
   - cve: CVE-2026-48815
@@ -34,12 +34,20 @@ fixes:
     basis: adapted
     artifacts:
       - "@sigstore/verify"
-    note: "New in this release; upstream's fix in 4.1.4, adapted to 2.1.1. The package requires the `@sigstore/core` that refuses small-order, non-canonical and off-curve Ed25519 keys. No code in this package changes. `createPublicKey` now throws for such a key, and `verify` returns false. Keys and signatures made by a normal Ed25519 implementation, and EC and RSA keys, are not affected. Whether you were exposed depends on your Node.js release: some reject these keys themselves."
+    note: "Carried from 2.1.2-backpatch-00004; upstream's fix in 4.1.4, adapted to 2.1.1. The package requires the `@sigstore/core` that refuses small-order, non-canonical and off-curve Ed25519 keys. No code in this package changes. `createPublicKey` now throws for such a key, and `verify` returns false. Keys and signatures made by a normal Ed25519 implementation, and EC and RSA keys, are not affected. Whether you were exposed depends on your Node.js release: some reject these keys themselves."
+  - cve: CVE-2026-48816
+    upstream_fix_url: https://github.com/sigstore/sigstore-js/commit/f074710a91ea9260a9ac2142345634579843a3cd
+    advisory_url: https://nvd.nist.gov/vuln/detail/CVE-2026-48816
+    patch_commit_url: https://github.com/moderne-backpatch-alliance/backpatch-sigstore-js/commit/1fc87681e84b
+    basis: adapted
+    artifacts:
+      - "@sigstore/verify"
+    note: "New in this release; upstream's fix in 3.1.1, adapted to 2.1.1. The time of a transparency log entry is used only when the log signed it with an inclusion promise. A bundle left without any verified time is refused. Affects you if you verify bundles whose transparency log entries have an inclusion proof but no inclusion promise, and that carry no RFC 3161 timestamp. The verifier now uses the time of a log entry only when the log signed it with an inclusion promise (CVE-2026-48816). Such a bundle has no verified time left, so it is refused with a `VerificationError` whose code is `TIMESTAMP_ERROR`. Create the bundle again with an inclusion promise or an RFC 3161 timestamp."
 tests:
-  commit: 1294814b2161832ab071d4b3f1c7576948772076
+  commit: 1fc87681e84ba30b2cf7535e900219fc94eba6fb
   command: npm ci --ignore-scripts at the baseline without the cli and oci workspaces, tsc --build, npm pack --ignore-scripts in packages/verify, then jest on packages/verify packages/client at the tested commit, each test recorded into the JUnit report
   runtime: Node.js v22.16.0, TypeScript 5.8.3, jest 29.7.0, macOS 27.2 arm64
-  report: verify-2.1.2-backpatch-00004-tests.zip
-  report_sha256: 1ba949031efb70fd55fde6bdb85ee46c5af8bc3ec335bd7fee7e5089bb81a97c
+  report: verify-2.1.2-backpatch-00005-tests.zip
+  report_sha256: a64575493ffa3f9ad0166da25ec1ed8927e6822527232b760d4a09c6aaff3b59
   result: pass
-  note: "upstream's jest suites of @sigstore/verify and of sigstore, which uses it at the tested commit: 186 tests, 186 passed, 0 failed, 0 skipped. The CVE tests (packages/verify/src/__tests__/bundle/dsse.test.ts packages/verify/src/__tests__/bundle/message.test.ts), with this release's production lines reverted at the tested commit: 27 tests, 24 passed, 3 failed, 0 skipped; with them: 27 tests, 27 passed, 0 failed, 0 skipped. Built with npm ci --ignore-scripts and tsc --build, npm pack in packages/verify in a directory named sigstore-js, 36 of npmjs's 48 files for 2.1.1 are identical; the rest are README.md, dist/index.d.ts, dist/key/index.js, dist/policy.d.ts, dist/policy.js, dist/shared.types.d.ts, dist/timestamp/checkpoint.js, dist/timestamp/index.js, dist/timestamp/merkle.js, dist/tlog/index.js, dist/verifier.js, package.json. The archive's file-origins.yaml maps each packaged file to the commit, or names its inputs and build. These tests and the suite ran with the `@sigstore/core` package that packages/verify/package.json names installed: 2.0.1-backpatch-00002, and 2.0.1-backpatch-00001 in the reverted run."
+  note: "upstream's jest suites of @sigstore/verify and of sigstore, which uses it at the tested commit: 189 tests, 189 passed, 0 failed, 0 skipped. The CVE tests (packages/verify/src/__tests__/timestamp/index.test.ts packages/verify/src/__tests__/verifier.test.ts), with this release's production lines reverted at the tested commit: 29 tests, 24 passed, 5 failed, 0 skipped; with them: 29 tests, 29 passed, 0 failed, 0 skipped. Built with npm ci --ignore-scripts and tsc --build, npm pack in packages/verify in a directory named sigstore-js, 35 of npmjs's 48 files for 2.1.1 are identical; the rest are README.md, dist/index.d.ts, dist/key/index.js, dist/policy.d.ts, dist/policy.js, dist/shared.types.d.ts, dist/timestamp/checkpoint.js, dist/timestamp/index.d.ts, dist/timestamp/index.js, dist/timestamp/merkle.js, dist/tlog/index.js, dist/verifier.js, package.json. The archive's file-origins.yaml maps each packaged file to the commit, or names its inputs and build. Upstream tests the function that reads the time. 2.1.1 does that in `verifyTLogTimestamp`, so its test is adapted there, and tests of the whole verification are added."
