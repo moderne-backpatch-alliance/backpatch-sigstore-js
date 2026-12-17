@@ -214,8 +214,8 @@ describe('Verifier', () => {
         }));
       }
 
-      function setup(tlogThreshold: number) {
-        const bundle = bundleFromJSON(ENTRY);
+      function setup(tlogThreshold: number, json: unknown = ENTRY) {
+        const bundle = bundleFromJSON(json);
         const logs = [createLog(), createLog()];
         const material = {
           ...trustMaterial,
@@ -223,6 +223,7 @@ describe('Verifier', () => {
         };
         return {
           logs,
+          bundle,
           body: bundle.verificationMaterial.tlogEntries[0].canonicalizedBody,
           verify: (entries: TransparencyLogEntry[]) => {
             bundle.verificationMaterial.tlogEntries = entries;
@@ -234,23 +235,43 @@ describe('Verifier', () => {
       }
 
       it.each([
-        ['logIndex', { logIndex: '547662' }, 'duplicate timestamp'],
-        [
-          'integratedTime',
-          { integratedTime: '1667957591' },
-          'duplicate tlog entry',
-        ],
+        ['logIndex', { logIndex: '547662' }],
+        ['integratedTime', { integratedTime: '1667957591' }],
       ])(
         'rejects a duplicate that differs only in its unauthenticated %s',
-        (_, change, message) => {
+        (_, change) => {
           const { logs, body, verify } = setup(2);
           const [entry] = createEntries(logs[0], [body, body]);
 
           expect(() => verify([entry, { ...entry, ...change }])).toThrow(
-            message
+            'duplicate tlog entry'
           );
         }
       );
+
+      it.each([
+        ['certificate', bundles.V1.MESSAGE_SIGNATURE.WITH_SIGNING_CERT],
+        ['public key', bundles.V1.MESSAGE_SIGNATURE.WITH_PUBLIC_KEY],
+      ])(
+        'rejects an entry without an inclusion promise as the only time for a %s',
+        (_, json) => {
+          const { logs, bundle, body, verify } = setup(1, json);
+          bundle.verificationMaterial.timestampVerificationData = undefined;
+          const [entry] = createEntries(logs[0], [body, body]);
+
+          expect(() => verify([entry])).toThrowWithCode(
+            VerificationError,
+            'TIMESTAMP_ERROR'
+          );
+        }
+      );
+
+      it('ignores the integrated time of an entry without an inclusion promise', () => {
+        const { logs, body, verify } = setup(1);
+        const [entry] = createEntries(logs[0], [body, body]);
+
+        expect(() => verify([{ ...entry, integratedTime: '0' }])).not.toThrow();
+      });
 
       it('accepts a single entry with different global and proof-local indices', () => {
         const { logs, body, verify } = setup(1);

@@ -21,7 +21,11 @@ import {
   verifyOIDs,
   verifySubjectAlternativeName,
 } from './policy';
-import { verifyTLogTimestamp, verifyTSATimestamp } from './timestamp';
+import {
+  TimestampVerificationResult,
+  verifyTLogTimestamp,
+  verifyTSATimestamp,
+} from './timestamp';
 import { verifyTLogBody } from './tlog';
 
 import type {
@@ -69,23 +73,33 @@ export class Verifier {
     let tlogCount = 0;
     let tsaCount = 0;
 
-    const timestamps = entity.timestamps.map((timestamp) => {
+    const timestamps: TimestampVerificationResult[] = [];
+
+    for (const timestamp of entity.timestamps) {
       switch (timestamp.$case) {
         case 'timestamp-authority':
           tsaCount++;
-          return verifyTSATimestamp(
-            timestamp.timestamp,
-            entity.signature.signature,
-            this.trustMaterial.timestampAuthorities
+          timestamps.push(
+            verifyTSATimestamp(
+              timestamp.timestamp,
+              entity.signature.signature,
+              this.trustMaterial.timestampAuthorities
+            )
           );
-        case 'transparency-log':
+          break;
+        case 'transparency-log': {
           tlogCount++;
-          return verifyTLogTimestamp(
+          const result = verifyTLogTimestamp(
             timestamp.tlogEntry,
             this.trustMaterial.tlogs
           );
+          if (result) {
+            timestamps.push(result);
+          }
+          break;
+        }
       }
-    });
+    }
 
     // Check for duplicate timestamps
     if (containsDupes(timestamps)) {
@@ -106,6 +120,15 @@ export class Verifier {
       throw new VerificationError({
         code: 'TIMESTAMP_ERROR',
         message: `expected ${this.options.tsaThreshold} tsa timestamps, got ${tsaCount}`,
+      });
+    }
+
+    // An entry without an inclusion promise counts toward the tlog threshold,
+    // but the signing key must still be checked against a verified time.
+    if (entity.timestamps.length > 0 && timestamps.length === 0) {
+      throw new VerificationError({
+        code: 'TIMESTAMP_ERROR',
+        message: 'expected 1 timestamps, got 0',
       });
     }
 

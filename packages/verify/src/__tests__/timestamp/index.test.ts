@@ -60,9 +60,10 @@ describe('verifyTLogTimestamp', () => {
     it('does NOT throw an error', () => {
       const result = verifyTLogTimestamp(tlogEntry, [validTLog]);
 
-      expect(result.type).toEqual('transparency-log');
-      expect(result.logID).toEqual(keyID);
-      expect(result.timestamp).toBeDefined();
+      expect(result).toBeDefined();
+      expect(result!.type).toEqual('transparency-log');
+      expect(result!.logID).toEqual(keyID);
+      expect(result!.timestamp).toBeDefined();
     });
   });
 
@@ -115,12 +116,10 @@ describe('verifyTLogTimestamp', () => {
       })
     );
 
-    it('does NOT throw an error', () => {
+    it('returns undefined', () => {
       const result = verifyTLogTimestamp(tlogEntry, [validTLog]);
 
-      expect(result.type).toEqual('transparency-log');
-      expect(result.logID).toEqual(keyID);
-      expect(result.timestamp).toBeDefined();
+      expect(result).toBeUndefined();
     });
   });
 

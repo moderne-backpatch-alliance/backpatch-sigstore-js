@@ -52,7 +52,7 @@ export function verifyTSATimestamp(
 export function verifyTLogTimestamp(
   entry: TransparencyLogEntry,
   tlogAuthorities: TLogAuthority[]
-): TimestampVerificationResult {
+): TimestampVerificationResult | undefined {
   let inclusionVerified = false;
 
   if (isTLogEntryWithInclusionPromise(entry)) {
@@ -75,6 +75,11 @@ export function verifyTLogTimestamp(
       code: 'TLOG_MISSING_INCLUSION_ERROR',
       message: 'inclusion could not be verified',
     });
+  }
+
+  // Only entries with an inclusion promise provide a verifiable timestamp
+  if (!entry.inclusionPromise) {
+    return undefined;
   }
 
   return {
